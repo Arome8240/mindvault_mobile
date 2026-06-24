@@ -1,13 +1,24 @@
 import * as Clipboard from "expo-clipboard";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import type { Resource } from "../types";
+import { useEditPrice } from "../hooks/useEditPrice";
 import { colors, shared, typography } from "../theme";
+import { PaywallModal } from "./PaywallModal";
 import { openAccountInExplorer, openTxInExplorer } from "../utils/stellarExplorer";
 
 interface ResourceCardProps {
   resource: Resource;
   onCopyUrl: (message: string) => void;
+  onRegister?: (resource: Resource) => void;
   onError?: (message: string) => void;
 }
 
@@ -40,9 +51,14 @@ function onchainStyle(status: Resource["onchainStatus"]) {
   }
 }
 
-export function ResourceCard({ resource, onCopyUrl, onError }: ResourceCardProps) {
+export function ResourceCard({ resource, onCopyUrl, onRegister, onError }: ResourceCardProps) {
   const verification = verificationStyle(resource.verificationStatus);
   const onchain = onchainStyle(resource.onchainStatus);
+  const { status, error, editPrice, resetError } = useEditPrice();
+  const [editing, setEditing] = useState(false);
+  const [newPrice, setNewPrice] = useState(resource.price);
+  const [secretKey, setSecretKey] = useState("");
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   async function handleCopy() {
     await Clipboard.setStringAsync(resource.accessUrl);
@@ -65,6 +81,27 @@ export function ResourceCard({ resource, onCopyUrl, onError }: ResourceCardProps
       onError("Failed to open Stellar Explorer");
     }
   }
+
+  async function handleSavePrice() {
+    resetError();
+    setSuccessMessage(null);
+    const ok = await editPrice(resource.id, newPrice, secretKey);
+    if (ok) {
+      setSuccessMessage("Price edit submitted.");
+      setEditing(false);
+      setSecretKey("");
+    }
+  }
+
+  const isBusy = status !== "idle";
+  const statusLabel =
+    status === "preparing"
+      ? "Preparing transaction…"
+      : status === "signing"
+      ? "Signing transaction…"
+      : status === "submitting"
+      ? "Submitting transaction…"
+      : null;
 
   return (
     <View style={shared.card}>
@@ -109,10 +146,75 @@ export function ResourceCard({ resource, onCopyUrl, onError }: ResourceCardProps
 
       <View style={styles.footer}>
         <Text style={typography.price}>{resource.price} USDC</Text>
-        <Pressable onPress={handleCopy} style={shared.button}>
+        <Pressable
+          onPress={handleCopy}
+          style={shared.button}
+          accessibilityRole="button"
+          accessibilityLabel={`Copy URL for ${resource.title}`}
+          accessibilityHint="Copies the resource access URL to your clipboard"
+        >
           <Text style={shared.buttonText}>Copy URL</Text>
         </Pressable>
       </View>
+
+      {editing ? (
+        <View style={styles.editor}>
+          <TextInput
+            value={newPrice}
+            onChangeText={setNewPrice}
+            placeholder="New price"
+            placeholderTextColor={colors.textSubtle}
+            keyboardType="numeric"
+            style={styles.input}
+            editable={!isBusy}
+          />
+          <TextInput
+            value={secretKey}
+            onChangeText={setSecretKey}
+            placeholder="Stellar secret key"
+            placeholderTextColor={colors.textSubtle}
+            secureTextEntry
+            style={styles.input}
+            editable={!isBusy}
+          />
+          <View style={styles.actionRow}>
+            <Pressable
+              onPress={() => setEditing(false)}
+              style={[shared.button, styles.secondaryButton]}
+              disabled={isBusy}
+            >
+              <Text style={shared.buttonText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              onPress={handleSavePrice}
+              style={[
+                shared.button,
+                styles.primaryButton,
+                isBusy ? styles.disabledButton : null,
+              ]}
+              disabled={isBusy || !newPrice || !secretKey}
+            >
+              {isBusy ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={[shared.buttonText, styles.primaryButtonText]}>Save Price</Text>
+              )}
+            </Pressable>
+          </View>
+          {statusLabel ? <Text style={styles.statusText}>{statusLabel}</Text> : null}
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {successMessage ? <Text style={styles.successText}>{successMessage}</Text> : null}
+        </View>
+      ) : (
+        <Pressable
+          onPress={() => setEditing(true)}
+          style={[shared.button, styles.editButton]}
+        >
+          <Text style={shared.buttonText}>Edit price</Text>
+        </Pressable>
+      )}
+
+      <PaywallModal resource={resource} />
     </View>
   );
 }
@@ -136,5 +238,51 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginTop: 4,
+  },
+  editor: {
+    marginTop: 16,
+    gap: 10,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: colors.text,
+    fontSize: 14,
+  },
+  actionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  primaryButton: {
+    backgroundColor: colors.primary,
+  },
+  primaryButtonText: {
+    color: "#ffffff",
+  },
+  disabledButton: {
+    opacity: 0.6,
+  },
+  statusText: {
+    color: colors.primary,
+    fontSize: 13,
+  },
+  errorText: {
+    color: colors.danger,
+    fontSize: 13,
+  },
+  successText: {
+    color: colors.success,
+    fontSize: 13,
+  },
+  editButton: {
+    marginTop: 12,
+  },
+  secondaryButton: {
+    backgroundColor: colors.neutralBg,
   },
 });
