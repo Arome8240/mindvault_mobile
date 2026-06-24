@@ -12,7 +12,6 @@ import {
 import type { Resource } from "../types";
 import { useEditPrice } from "../hooks/useEditPrice";
 import { colors, shared, typography } from "../theme";
-import { PaywallModal } from "./PaywallModal";
 import { openAccountInExplorer, openTxInExplorer } from "../utils/stellarExplorer";
 
 interface ResourceCardProps {
@@ -213,8 +212,6 @@ export function ResourceCard({ resource, onCopyUrl, onRegister, onError }: Resou
           <Text style={shared.buttonText}>Edit price</Text>
         </Pressable>
       )}
-
-      <PaywallModal resource={resource} />
     </View>
   );
 }
