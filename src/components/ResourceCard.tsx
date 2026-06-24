@@ -3,10 +3,12 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Resource } from "../types";
 import { colors, shared, typography } from "../theme";
+import { openAccountInExplorer, openTxInExplorer } from "../utils/stellarExplorer";
 
 interface ResourceCardProps {
   resource: Resource;
   onCopyUrl: (message: string) => void;
+  onError?: (message: string) => void;
 }
 
 function shortenAddress(address: string): string {
@@ -38,13 +40,30 @@ function onchainStyle(status: Resource["onchainStatus"]) {
   }
 }
 
-export function ResourceCard({ resource, onCopyUrl }: ResourceCardProps) {
+export function ResourceCard({ resource, onCopyUrl, onError }: ResourceCardProps) {
   const verification = verificationStyle(resource.verificationStatus);
   const onchain = onchainStyle(resource.onchainStatus);
 
   async function handleCopy() {
     await Clipboard.setStringAsync(resource.accessUrl);
     onCopyUrl("Resource URL copied");
+  }
+
+  async function handleOpenAccount() {
+    const network = resource.onchainNetwork || "testnet";
+    const success = await openAccountInExplorer(resource.walletAddress, network);
+    if (!success && onError) {
+      onError("Failed to open Stellar Explorer");
+    }
+  }
+
+  async function handleOpenTx() {
+    if (!resource.onchainTxHash) return;
+    const network = resource.onchainNetwork || "testnet";
+    const success = await openTxInExplorer(resource.onchainTxHash, network);
+    if (!success && onError) {
+      onError("Failed to open Stellar Explorer");
+    }
   }
 
   return (
@@ -55,9 +74,14 @@ export function ResourceCard({ resource, onCopyUrl }: ResourceCardProps) {
         <Text style={typography.body}>by {resource.publisherName}</Text>
       ) : null}
 
-      <Text style={typography.caption}>
-        Owner: {shortenAddress(resource.walletAddress)}
-      </Text>
+      <View style={styles.ownerRow}>
+        <Text style={typography.caption}>Owner: </Text>
+        <Pressable onPress={handleOpenAccount}>
+          <Text style={[typography.caption, styles.linkText]}>
+            {shortenAddress(resource.walletAddress)}
+          </Text>
+        </Pressable>
+      </View>
 
       <View style={styles.badges}>
         <View style={[shared.badge, { backgroundColor: verification.backgroundColor }]}>
@@ -65,11 +89,22 @@ export function ResourceCard({ resource, onCopyUrl }: ResourceCardProps) {
             {resource.verificationStatus}
           </Text>
         </View>
-        <View style={[shared.badge, { backgroundColor: onchain.backgroundColor }]}>
-          <Text style={[shared.badgeText, { color: onchain.color }]}>
-            {resource.onchainStatus === "none" ? "not on-chain" : resource.onchainStatus}
-          </Text>
-        </View>
+        {resource.onchainStatus === "registered" && resource.onchainTxHash ? (
+          <Pressable
+            onPress={handleOpenTx}
+            style={[shared.badge, { backgroundColor: onchain.backgroundColor }]}
+          >
+            <Text style={[shared.badgeText, { color: onchain.color }]}>
+              {resource.onchainStatus} →
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={[shared.badge, { backgroundColor: onchain.backgroundColor }]}>
+            <Text style={[shared.badgeText, { color: onchain.color }]}>
+              {resource.onchainStatus === "none" ? "not on-chain" : resource.onchainStatus}
+            </Text>
+          </View>
+        )}
       </View>
 
       <View style={styles.footer}>
@@ -83,6 +118,14 @@ export function ResourceCard({ resource, onCopyUrl }: ResourceCardProps) {
 }
 
 const styles = StyleSheet.create({
+  ownerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  linkText: {
+    color: colors.primary,
+    textDecorationLine: "underline",
+  },
   badges: {
     flexDirection: "row",
     flexWrap: "wrap",

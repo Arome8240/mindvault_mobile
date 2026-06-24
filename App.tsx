@@ -133,7 +133,7 @@ export default function App() {
           </View>
         }
         renderItem={({ item }) => (
-          <ResourceCard resource={item} onCopyUrl={setToast} />
+          <ResourceCard resource={item} onCopyUrl={setToast} onError={setToast} />
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={renderEmpty}

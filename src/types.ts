@@ -11,6 +11,7 @@ export interface Resource {
   verificationStatus: VerificationStatus;
   onchainStatus: OnchainStatus;
   onchainTxHash?: string;
+  onchainNetwork?: "testnet" | "public";
   listed: boolean;
   accessUrl: string;
 }
